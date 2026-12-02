@@ -7,6 +7,8 @@ pool:
 variables:
   acrName: devopsaksregistry2026
   imageName: myapp
+  aksName: aks-devops-project
+  aksRg: aks-devops-project_group
 
 steps:
   - task: AzureCLI@2
@@ -19,3 +21,16 @@ steps:
         az acr login --name $(acrName)
         docker build -t $(acrName).azurecr.io/$(imageName):$(Build.BuildId) .
         docker push $(acrName).azurecr.io/$(imageName):$(Build.BuildId)
+
+  - task: AzureCLI@2
+    displayName: Deploy to AKS
+    inputs:
+      azureSubscription: sc-azure-devops
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        az aks get-credentials -g $(aksRg) -n $(aksName) --admin --overwrite-existing
+        sed -i "s|IMAGE_PLACEHOLDER|$(acrName).azurecr.io/$(imageName):$(Build.BuildId)|" k8s.yaml
+        kubectl apply -f k8s.yaml
+        kubectl rollout status deployment/myapp --timeout=180s
+        kubectl get svc myapp
